@@ -9,6 +9,9 @@ const schema = z.object({
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(14),
   CORS_ORIGINS: z.string().default(''),
+  // Email one-time codes (Resend). Both are needed to send; without them production refuses to send and development logs the code.
+  RESEND_API_KEY: z.string().optional().transform((v) => v || undefined),
+  MAIL_FROM: z.string().optional().transform((v) => v || undefined), // e.g. KAWREXAM <noreply@yourdomain.id>
   COOKIE_SECURE: z
     .enum(['true', 'false'])
     .default('false')

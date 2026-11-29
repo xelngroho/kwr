@@ -3,21 +3,22 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useContext, useEffect, useState } from 'react';
+import { Icon, type IconName } from '@/components/Icon';
 import { ApiError, api, logout } from '@/lib/api';
-import { Seal } from '@/components/Seal';
 
 export interface Me { id: string; email: string; name: string; schoolName: string }
 const MeContext = createContext<Me | null>(null);
 export const useMe = () => useContext(MeContext);
 
-const NAV = [
-  { href: '/dashboard', label: 'Ringkasan' },
-  { href: '/classes', label: 'Kelas' },
-  { href: '/students', label: 'Siswa' },
-  { href: '/exams', label: 'Ujian' },
-  { href: '/security', label: 'Keamanan' },
-  { href: '/account', label: 'Akun' },
+const NAV: { href: string; label: string; short?: string; icon: IconName }[] = [
+  { href: '/dashboard', label: 'Beranda', icon: 'dashboard' },
+  { href: '/exams', label: 'Ujian', icon: 'file' },
+  { href: '/classes', label: 'Kelas', icon: 'layers' },
+  { href: '/students', label: 'Siswa', icon: 'users' },
+  { href: '/security', label: 'Keamanan', short: 'Aman', icon: 'shield' },
 ];
+
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -38,29 +39,51 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }
 
   if (!me) return <main className="min-h-screen grid place-items-center muted">Memuat…</main>;
+  const today = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (
     <MeContext.Provider value={me}>
       <div className="shell">
         <aside className="sidebar">
-          <nav className="glass" aria-label="Menu utama">
+          <nav className="side glass" aria-label="Menu utama">
             <div className="brand">
-              <Seal />
-              <div className="min-w-0">
-                <p className="brand-name leading-tight">KAWREXAM</p>
-                <p className="muted text-sm truncate">{me.schoolName}</p>
-              </div>
+              <span className="logo" aria-hidden="true">K</span>
+              <div><b>KAWREXAM</b><small>Ujian online sekolah</small></div>
             </div>
             {NAV.map((n) => (
               <Link key={n.href} href={n.href} className="nav-link" aria-current={path === n.href || path.startsWith(n.href + '/') ? 'page' : undefined}>
-                {n.label}
+                <Icon name={n.icon} />
+                <span className="only-desktop">{n.label}</span>
+                <span className="only-mobile">{n.short ?? n.label}</span>
               </Link>
             ))}
-            <div className="spacer flex-1" />
-            <button className="btn btn-sm hidden md:block" onClick={signOut}>Keluar</button>
+            <div className="nav-spacer" />
+            <div className="school-card">
+              <div className="flex items-center gap-2 font-semibold"><Icon name="school" size={18} /><span className="truncate">{me.schoolName}</span></div>
+              <Link href="/account" className="btn btn-sm">Pengaturan akun</Link>
+            </div>
+            <div className="user-row">
+              <span className="avatar" aria-hidden="true">{initials(me.name)}</span>
+              <div className="min-w-0 grow">
+                <p className="font-semibold truncate">{me.name}</p>
+                <p className="muted text-sm">Admin sekolah</p>
+              </div>
+              <button className="btn btn-icon btn-sm" onClick={signOut} aria-label="Keluar"><Icon name="logout" size={18} /></button>
+            </div>
           </nav>
         </aside>
-        <main className="content">{children}</main>
+
+        <div className="main">
+          <header className="topbar glass">
+            <div className="brand only-mobile"><span className="logo" aria-hidden="true">K</span><b>KAWREXAM</b></div>
+            <p className="date only-desktop">{today}</p>
+            <Link href="/account" className="flex items-center gap-2" style={{ textDecoration: 'none', color: 'inherit' }} aria-label="Akun saya">
+              <span className="muted text-sm only-desktop">{me.email}</span>
+              <span className="avatar avatar-blue" aria-hidden="true">{initials(me.name)}</span>
+            </Link>
+          </header>
+          <main className="content">{children}</main>
+        </div>
       </div>
     </MeContext.Provider>
   );

@@ -49,8 +49,10 @@ async function authPost(path: string, body: unknown): Promise<void> {
   accessToken = (await res.json()).accessToken as string;
 }
 
-/** Returns { mfaToken } when two-step verification is on (finish with completeMfa), otherwise signs in and returns null. */
-export async function login(email: string, password: string): Promise<{ mfaToken: string } | null> {
+export interface MfaChallenge { mfaToken: string; methods: ('totp' | 'email')[]; emailSent: boolean; emailHint?: string }
+
+/** Returns a challenge when two-step verification is on (finish with completeMfa), otherwise signs in and returns null. */
+export async function login(email: string, password: string): Promise<MfaChallenge | null> {
   const res = await fetch('/api/v1/auth/admin/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -58,15 +60,44 @@ export async function login(email: string, password: string): Promise<{ mfaToken
   });
   if (!res.ok) throw await parseError(res);
   const data = await res.json();
-  if (data.mfaRequired) return { mfaToken: data.mfaToken as string };
+  if (data.mfaRequired) return data as MfaChallenge;
   accessToken = data.accessToken as string;
   return null;
 }
 
-/** Second step: a 6-digit authenticator code or a one-time recovery code. */
+/** Sends (or re-sends) the login code to the administrator's email. */
+export async function sendLoginEmail(mfaToken: string): Promise<{ emailHint: string }> {
+  const res = await fetch('/api/v1/auth/admin/login/mfa/send-email', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mfaToken }),
+  });
+  if (!res.ok) throw await parseError(res);
+  return res.json();
+}
+
+/** Second step: a 6-digit code (authenticator or email) or a one-time recovery code. */
 export const completeMfa = (mfaToken: string, code: string) => authPost('/api/v1/auth/admin/login/mfa', { mfaToken, code });
-export const register = (input: { activationCode: string; email: string; name: string; schoolName: string; password: string }) =>
-  authPost('/api/v1/auth/admin/register', input);
+export interface RegisterInput { activationCode: string; email: string; name: string; schoolName: string; password: string }
+
+/** Step 1. Returns { pendingId, emailHint } when an emailed code is required, or null when the account was created and signed in. */
+export async function registerStart(input: RegisterInput): Promise<{ pendingId: string; emailHint: string } | null> {
+  const res = await fetch('/api/v1/auth/admin/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
+  if (!res.ok) throw await parseError(res);
+  const data = await res.json();
+  if (data.verification) return { pendingId: data.pendingId as string, emailHint: data.emailHint as string };
+  accessToken = data.accessToken as string;
+  return null;
+}
+
+/** Step 2: the 6-digit code from the email creates the account and signs in. */
+export const registerVerify = (pendingId: string, code: string) => authPost('/api/v1/auth/admin/register/verify', { pendingId, code });
+
+export async function registerResend(pendingId: string): Promise<{ emailHint: string }> {
+  const res = await fetch('/api/v1/auth/admin/register/resend', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pendingId }) });
+  if (!res.ok) throw await parseError(res);
+  return res.json();
+}
 
 export async function logout(): Promise<void> {
   await fetch('/api/v1/auth/logout', { method: 'POST' }).catch(() => undefined);

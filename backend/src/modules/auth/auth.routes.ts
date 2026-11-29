@@ -3,7 +3,7 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { env } from '../../config/env';
 import { ah, unauthorized } from '../../lib/errors';
-import { completeAdminMfa, loginAdmin, loginDeveloper, loginStudent, registerAdmin } from './auth.service';
+import { completeAdminMfa, loginAdmin, loginDeveloper, loginStudent, registerResend, registerStart, registerVerify, resendLoginEmailOtp } from './auth.service';
 import {
   REFRESH_COOKIE,
   clearRefreshCookie,
@@ -54,8 +54,18 @@ authRouter.post(
   ah(async (req, res) => {
     const { email, password } = loginSchema.parse(req.body);
     const r = await loginAdmin(email, password, requestMeta(req));
-    if ('mfaToken' in r) { res.json({ mfaRequired: true, mfaToken: r.mfaToken }); return; }
+    if ('mfa' in r) { res.json({ mfaRequired: true, ...r.mfa }); return; }
     respond(res, r.session);
+  }),
+);
+
+// Sends the login code again (email one-time codes). Rate limited per account in the service and per IP here.
+authRouter.post(
+  '/admin/login/mfa/send-email',
+  credentialLimiter,
+  ah(async (req, res) => {
+    const { mfaToken } = z.object({ mfaToken: z.string().min(20).max(1000) }).parse(req.body);
+    res.json(await resendLoginEmailOtp(mfaToken));
   }),
 );
 
@@ -69,13 +79,37 @@ authRouter.post(
   }),
 );
 
+// Sign-up, step 1. With email configured it answers { verification: true, pendingId } and mails a code; otherwise it
+// creates the account straight away (same response as a login).
 authRouter.post(
   '/admin/register',
   credentialLimiter,
   ah(async (req, res) => {
-    const { admin, session } = await registerAdmin(registerSchema.parse(req.body), requestMeta(req));
+    const r = await registerStart(registerSchema.parse(req.body), requestMeta(req));
+    if (r.verification) { res.status(202).json({ verification: true, pendingId: r.pendingId, emailHint: r.emailHint }); return; }
+    res.status(201);
+    respond(res, r.session, { admin: r.admin });
+  }),
+);
+
+// Sign-up, step 2: the emailed code creates the account and signs in.
+authRouter.post(
+  '/admin/register/verify',
+  credentialLimiter,
+  ah(async (req, res) => {
+    const { pendingId, code } = z.object({ pendingId: z.string().uuid(), code: z.string().min(6).max(6) }).parse(req.body);
+    const { admin, session } = await registerVerify(pendingId, code.trim(), requestMeta(req));
     res.status(201);
     respond(res, session, { admin });
+  }),
+);
+
+authRouter.post(
+  '/admin/register/resend',
+  credentialLimiter,
+  ah(async (req, res) => {
+    const { pendingId } = z.object({ pendingId: z.string().uuid() }).parse(req.body);
+    res.json(await registerResend(pendingId));
   }),
 );
 
