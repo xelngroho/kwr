@@ -2,7 +2,15 @@ import { Router } from 'express';
 import { prisma } from '../../lib/db';
 import { ah } from '../../lib/errors';
 import { authenticate } from '../../middleware/auth';
-import { effectiveExamStatus } from '../exams/session-state';
+
+/** A SCHEDULED exam is open from startsAt; anything past endsAt is over. Self-contained so this file has no other dependencies. */
+function effectiveExamStatus(e: { status: string; startsAt: Date | null; endsAt: Date | null }): 'DRAFT' | 'SCHEDULED' | 'ACTIVE' | 'ENDED' | 'SUSPENDED' {
+  const now = Date.now();
+  if (e.status === 'DRAFT' || e.status === 'SUSPENDED' || e.status === 'ENDED') return e.status;
+  if (e.endsAt && e.endsAt.getTime() < now) return 'ENDED';
+  if (e.status === 'SCHEDULED') return e.startsAt && e.startsAt.getTime() > now ? 'SCHEDULED' : 'ACTIVE';
+  return 'ACTIVE';
+}
 
 /** One call for the dashboard home: counters, exams running now, what is next, and who needs a supervisor. */
 export const overviewRouter = Router();
