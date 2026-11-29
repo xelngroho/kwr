@@ -116,7 +116,6 @@ model Administrator {
   lockedUntil    DateTime? // login refused until this time (escalates with repeated failures)
   totpSecretEnc     String? // AES-256-GCM encrypted TOTP secret (key derived from CODE_HASH_PEPPER)
   totpEnabled       Boolean   @default(false)
-  emailOtpEnabled   Boolean   @default(false) // one-time codes by email (Resend) as a second step
   totpLastStep      Int? // last accepted 30 s step, so a code cannot be replayed
   recoveryCodeHashes String[]
   activationCodeId String?
@@ -131,10 +130,11 @@ model Administrator {
   settings       SystemSetting[]
   refreshTokens  RefreshToken[]
   auditLogs      AdminAuditLog[]
-  emailOtps      EmailOtp[]
 
   @@index([activationCodeId])
   @@map("administrators")
+  emailOtpEnabled Boolean @default(false)
+  emailOtps EmailOtp[]
 }
 
 model Class {
@@ -204,6 +204,12 @@ model RefreshToken {
 }
 
 // ───────── Exams ─────────
+/// NATIVE: questions live in KawRexam. WEB: the exam is an external https site opened inside the locked KawRexam browser.
+enum ExamMode {
+  NATIVE
+  WEB
+}
+
 model Exam {
   id                    String           @id @default(uuid())
   adminId               String
@@ -221,6 +227,11 @@ model Exam {
   scoreMin              Float            @default(0)
   scoreMax              Float            @default(100)
   supervisorPin         String? // 6 digits, shown to the admin only; students type it to finish or unlock
+  examToken             String? // 6 characters, shown to the admin only; students type it every time they start or continue the exam
+  mode                  ExamMode         @default(NATIVE)
+  webUrl                String? // WEB only: first page, https only
+  webAllowedHosts       String[] // WEB only: extra hosts (and their subdomains) the student may navigate to
+  webLockClipboard      Boolean          @default(true) // WEB only: block copy / cut / paste / text selection
   status                ExamStatus       @default(DRAFT)
   createdAt             DateTime         @default(now())
   updatedAt             DateTime         @updatedAt
@@ -418,7 +429,6 @@ enum OtpPurpose {
   REGISTER
 }
 
-/// One emailed 6-digit code. Only a keyed hash is stored; codes expire after 10 minutes, work once, and allow 5 wrong tries.
 model EmailOtp {
   id         String     @id @default(uuid())
   adminId    String
@@ -435,15 +445,13 @@ model EmailOtp {
   @@map("email_otps")
 }
 
-/// An administrator sign-up waiting for its emailed code. The account (and the activation-code use) is only created
-/// after the code is entered, so nobody can register with an address they do not own. Holds no plaintext secrets.
 model PendingRegistration {
   id                 String   @id @default(uuid())
   email              String
   name               String
   schoolName         String
   passwordHash       String
-  activationCodeHash String // HMAC of the activation code (never the code itself)
+  activationCodeHash String
   codeHint           String
   otpHash            String
   attempts           Int      @default(0)

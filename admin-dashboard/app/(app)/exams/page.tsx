@@ -10,7 +10,7 @@ import { api } from '@/lib/api';
 import { EXAM_STATUS, fmtDate } from '@/lib/format';
 
 interface ExamRow {
-  id: string; title: string; status: string; durationMinutes: number; startsAt: string | null;
+  id: string; title: string; status: string; mode: string; durationMinutes: number; startsAt: string | null;
   _count: { questions: number; assignments: number; sessions: number };
 }
 
@@ -22,7 +22,7 @@ export default function ExamsPage() {
   const [filter, setFilter] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [creating, setCreating] = useState(false);
-  const [f, setF] = useState({ title: '', durationMinutes: 60 });
+  const [f, setF] = useState({ title: '', durationMinutes: 60, mode: 'NATIVE', webUrl: '' });
   const [error, setError] = useState('');
   const guard = useApiGuard(setError);
 
@@ -40,7 +40,7 @@ export default function ExamsPage() {
   async function create(e: React.FormEvent) {
     e.preventDefault();
     try {
-      const exam = await api<{ id: string }>('/exams', { method: 'POST', body: { title: f.title, durationMinutes: f.durationMinutes } });
+      const exam = await api<{ id: string }>('/exams', { method: 'POST', body: { title: f.title, durationMinutes: f.durationMinutes, mode: f.mode, ...(f.mode === 'WEB' ? { webUrl: f.webUrl.trim() } : {}) } });
       router.push(`/exams/${exam.id}`);
     } catch (err) { guard(err); }
   }
@@ -72,11 +72,11 @@ export default function ExamsPage() {
             return (
               <article key={x.id} className="glass exam-card">
                 <div className="grid gap-2">
-                  <h2 className="font-bold text-lg leading-tight">{x.title}</h2>
+                  <h2 className="font-bold text-lg leading-tight">{x.title}{x.mode === 'WEB' && <span className="badge badge-muted ml-2">Web</span>}</h2>
                   <span className={`badge badge-dot ${cls}`} style={{ justifySelf: 'start' }}>{label}</span>
                 </div>
                 <div className="exam-meta">
-                  <span><Icon name="file" size={16} />{x._count.questions} soal</span>
+                  <span><Icon name="file" size={16} />{x.mode === 'WEB' ? 'Ujian web' : `${x._count.questions} soal`}</span>
                   <span><Icon name="users" size={16} />{x._count.assignments} kelas</span>
                   <span><Icon name="clock" size={16} />{x.durationMinutes} menit</span>
                   <span className="truncate">{x.startsAt ? fmtDate(x.startsAt) : 'Belum dijadwalkan'}</span>
@@ -106,13 +106,27 @@ export default function ExamsPage() {
               <input id="title" className="input" required minLength={3} maxLength={150} autoFocus placeholder="Contoh: Matematika, Bab Aljabar" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
             </div>
             <div>
+              <label className="label" htmlFor="mode">Jenis ujian</label>
+              <select id="mode" className="input" value={f.mode} onChange={(e) => setF({ ...f, mode: e.target.value })}>
+                <option value="NATIVE">Soal di KawRexam</option>
+                <option value="WEB">Ujian web (browser ujian terkunci)</option>
+              </select>
+            </div>
+            {f.mode === 'WEB' && (
+              <div>
+                <label className="label" htmlFor="url">Alamat situs ujian</label>
+                <input id="url" className="input" type="url" required placeholder="https://" pattern="https://.*" value={f.webUrl} onChange={(e) => setF({ ...f, webUrl: e.target.value })} />
+                <p className="muted text-sm mt-1">Siswa membukanya di dalam KawRexam yang terkunci. Situs tambahan bisa diatur setelah ujian dibuat.</p>
+              </div>
+            )}
+            <div>
               <label className="label" htmlFor="dur">Durasi (menit)</label>
               <input id="dur" className="input" type="number" required min={1} max={600} value={f.durationMinutes} onChange={(e) => setF({ ...f, durationMinutes: Number(e.target.value) })} />
             </div>
             {error && <p role="alert" className="alert alert-bad">{error}</p>}
             <div className="flex justify-end gap-2">
               <button type="button" className="btn" onClick={() => setCreating(false)}>Batal</button>
-              <button className="btn btn-primary">Lanjut ke soal</button>
+              <button className="btn btn-primary">{f.mode === 'WEB' ? 'Buat ujian web' : 'Lanjut ke soal'}</button>
             </div>
           </form>
         </Modal>
