@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.Kawrexam" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">#FFEEF0FF</item>
+    </style>
+</resources>
